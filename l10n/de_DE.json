@@ -10,7 +10,6 @@
         "IBAN": "IBAN",
         "Expenses": "Auslagen",
         "saved – leave empty to keep it": "gespeichert – leer lassen, um es beizubehalten",
-        "Action": "Aktion",
         "Folder": "Ordner",
         "Description": "Beschreibung",
         "Status": "Status",
@@ -34,7 +33,6 @@
         "Fetch interval": "Abrufintervall",
         "Label": "Bezeichnung",
         "Open payments": "Offene Zahlungen",
-        "Purpose": "Zweck",
         "Reference": "Referenz",
         "Bank accounts": "Bankkonten",
         "Submit": "Einreichen",
@@ -58,14 +56,6 @@
         "open": "offen",
         "Finances – IMAP & expenses": "Finanzen – IMAP & Auslagen",
         "Save": "Speichern",
-        "_%n transaction_::_%n transactions_": [
-            "%n Buchung",
-            "%n Buchungen"
-        ],
-        "_%n unassigned_::_%n unassigned_": [
-            "%n ohne Zuordnung",
-            "%n ohne Zuordnung"
-        ],
         "Read finances": "Finanzen lesen",
         "Write finances": "Finanzen schreiben",
         "Submit own expenses": "Auslagen einreichen",
@@ -87,7 +77,6 @@
         "Empty file": "Leere Datei",
         "IMAP connection failed: %s": "IMAP-Verbindung fehlgeschlagen: %s",
         "Expense categories (comma-separated)": "Auslagen-Kategorien (kommagetrennt)",
-        "Open": "Offen",
         "Pay": "Zahlen",
         "File import (CSV / camt.053)": "Datei-Import (CSV / camt.053)",
         "minutes": "Minuten",
@@ -110,7 +99,6 @@
         "File": "Datei",
         "{imported} imported, {duplicates} duplicates, {matched} assigned": "{imported} importiert, {duplicates} Duplikate, {matched} zugeordnet",
         "{fetched} mails: {imported} imported": "{fetched} Mails: {imported} importiert",
-        "yes": "ja",
         "Cancel": "Abbrechen",
         "Delete": "Löschen",
         "Delete bank account \"{name}\"?": "Bankkonto „{name}“ löschen?",
@@ -129,7 +117,6 @@
         "Invalid amount": "Invalid amount",
         "Accounting books": "Bücher",
         "Accounting book": "Buch",
-        "Book": "Buch",
         "Cash book": "Barkasse",
         "Bank book": "Kontobuch",
         "Kind": "Art",
@@ -137,7 +124,6 @@
         "No event / general": "Keine Veranstaltung / allgemein",
         "General": "Allgemein",
         "Payment method": "Zahlungsart",
-        "Method": "Zahlungsart",
         "Personal advance": "Privat vorgestreckt",
         "Cash": "Bar",
         "Card": "Karte",
@@ -146,7 +132,6 @@
         "Income": "Einnahmen",
         "Outgoing": "Ausgaben",
         "Committed": "Zugesagt",
-        "Balance": "Saldo",
         "Upload receipt": "Beleg hochladen",
         "Receipt uploaded": "Beleg hochgeladen",
         "Reopen": "Wieder öffnen",
@@ -192,7 +177,11 @@
         "Search payments …": "Zahlungen suchen …",
         "Search transactions …": "Transaktionen suchen …",
         "Unassigned": "Nicht zugeordnet",
-        "The “Leiterrunde” app must be enabled.": "Die „Leiterrunde“-App muss aktiviert sein."
+        "The “Leiterrunde” app must be enabled.": "Die „Leiterrunde“-App muss aktiviert sein.",
+        "Bookkeeping": "Buchhaltung",
+        "Inactive": "Inaktiv",
+        "New accounting book": "Neues Buch",
+        "New bank account": "Neues Bankkonto"
     },
     "pluralForm": "nplurals=2; plural=(n != 1);"
 }
