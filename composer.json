@@ -1,1 +1,1 @@
-{ "autoload": { "psr-4": { "OCA\\LeiterrundeFinanzen\\": "lib/" } } }
+{"autoload": {"psr-4": {"OCA\\LeiterrundeFinanzen\\": "lib/"}}, "require": {"setasign/fpdf": "1.8.6", "setasign/fpdi": "2.6.10"}}

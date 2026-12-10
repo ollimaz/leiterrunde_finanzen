@@ -9,6 +9,7 @@ const APP = 'leiterrunde_finanzen';
 const NAV = [
 	{ route: '#/erfassen', label: _t('New entry'), cap: null, icon: 'plus' },
 	{ route: '#/auslagen', label: _t('Expenses'), cap: null, icon: 'receipt' },
+	{ route: '#/bankdaten', label: _t('Bank details'), cap: null, icon: 'bank' },
 	{ route: '#/zahlungen', label: _t('Incoming payments'), cap: 'finance.read', icon: 'clock' },
 	{ route: '#/umsaetze', label: _t('Bank transactions'), cap: 'finance.read', icon: 'swap', section: _t('Bookkeeping') },
 	{ route: '#/buecher', label: _t('Accounting books'), cap: 'finance.read', icon: 'bank' },
@@ -243,6 +244,7 @@ async function viewAuslagen(v, ME, { api, coreApi }) {
 		],
 		card: (e) => {
 			const menuItems = [
+				canPay ? { label: _t('Bank details'), onclick: () => bankForm(v, ME, { api, coreApi }, e.person_id, false) } : null,
 				canDecide && (e.status === 'approved' || e.status === 'rejected') ? { label: _t('Reopen'), onclick: () => act(e.id, 'reopen') } : null,
 				canMutate(e) ? { label: _t('Edit'), onclick: () => expenseForm(v, ME, { api, coreApi }, e, cats) } : null,
 				canMutate(e) ? { label: _t('Delete'), danger: true, onclick: async () => {
@@ -255,15 +257,23 @@ async function viewAuslagen(v, ME, { api, coreApi }) {
 				canDecide && e.status === 'pending' ? h('button', { class: 'lr-btn secondary', onclick: () => act(e.id, 'approve') }, _t('Approve')) : null,
 				canDecide && e.status === 'pending' ? h('button', { class: 'lr-btn secondary', onclick: () => act(e.id, 'reject') }, _t('Reject')) : null,
 				canPay && e.status === 'approved' ? h('button', { class: 'lr-btn secondary', onclick: () => act(e.id, 'pay') }, _t('Pay')) : null,
+				canDecide && (e.status === 'approved' || e.status === 'paid') ? h('button', { class: 'lr-btn secondary', onclick: async () => {
+					try { await api('/expenses/' + e.id + '/archive', { method: 'POST', json: {} }); toast(_t('Archive PDF created'), false); reload(); }
+					catch (er) { toast(er.message); }
+				} }, e.archive_file_id ? _t('Rebuild archive PDF') : _t('Archive PDF')) : null,
 				e.file_id ? h('a', { class: 'lr-btn quiet', href: OC.generateUrl('/apps/' + APP + '/api/expenses/' + e.id + '/file'), target: '_blank' }, e.file_name || _t('Receipt'))
 					: (canMutate(e) && e.status === 'pending' ? receiptUpload(e, api, reload) : null),
+				e.archive_file_id ? h('a', { class: 'lr-btn quiet', href: OC.generateUrl('/apps/' + APP + '/api/expenses/' + e.id + '/archive/file'), target: '_blank' }, _t('Archive')) : null,
 				menuItems.length ? menuButton(_t('Actions'), menuItems) : null,
 			].filter(Boolean);
 			return itemCard({
 				title: name(e.person_id),
 				href: e.person_id ? OC.generateUrl('/apps/leiterrunde/') + '#/adressen/' + e.person_id : null,
 				trailing: badge(e.status),
-				meta: [h('strong', { class: 'num' }, formatMoney(e.amount)), formatDate(e.expense_date), e.category, eventName(e.event_id), showMethod(e.payment_method)].filter(Boolean),
+				meta: [e.amount != null ? h('strong', { class: 'num' }, formatMoney(e.amount)) : h('span', { class: 'lr-muted' }, _t('no amount yet')),
+					e.expense_date ? formatDate(e.expense_date) : null,
+					canDecide && e.status === 'pending' && (e.amount == null || !e.expense_date) ? h('span', { class: 'lr-badge warn' }, _t('incomplete')) : null,
+					e.category, eventName(e.event_id), showMethod(e.payment_method)].filter(Boolean),
 				sub: e.description ? h('div', { class: 'lr-small lr-muted' }, e.description) : null,
 				actions: acts.length ? acts : null,
 			});
@@ -461,7 +471,26 @@ async function erfassenAuslage(v, ME, { api, coreApi }, typeSel) {
 			h('p', { class: 'lr-empty' }, _t('Your account is not linked to a person.')));
 		return;
 	}
-	const persons = canWrite ? await coreApi('/persons/options').catch(() => []) : [];
+	if (!canWrite) {
+		const file = h('input', { type: 'file', accept: '.pdf,.jpg,.jpeg,.png,.heic' });
+		const desc = h('input', {});
+		const submit = h('button', { class: 'lr-btn', onclick: async () => {
+			if (!file.files[0]) { toast(_t('Please select a receipt photo or PDF')); return; }
+			const fd = new FormData();
+			fd.append('person_id', pid); fd.append('description', desc.value);
+			fd.append('file', file.files[0]);
+			try { await api('/expenses', { method: 'POST', body: fd }); toast(_t('Submitted'), false); location.hash = '#/auslagen'; }
+			catch (e) { toast(e.message); }
+		} }, _t('Submit'));
+		put(v, lrPageHeader({ kicker: _t('Leiterrunde · Finances'), title: _t('New entry'),
+				lede: _t('Upload a photo or PDF of your receipt – the treasury assigns everything else and decides.') }),
+			h('div', { class: 'lr-form lr-formgrid' },
+				field(_t('Receipt (photo or PDF)'), file, 6),
+				field(_t('Note (optional)'), desc, 8, _t('What is it for? Helps the treasury assign it.')),
+				formActions(submit)));
+		return;
+	}
+	const persons = await coreApi('/persons/options').catch(() => []);
 	const cats = await api('/expenses/categories').catch(() => []);
 	const today = new Date().toISOString().slice(0, 10);
 	const date = h('input', { type: 'date', max: today, value: today }),
@@ -552,6 +581,57 @@ async function erfassenEingang(v, ME, { api, coreApi }, typeSel) {
 			lede: _t('For money the group still expects – e.g. camp fees. Incoming bank payments are matched automatically.') }), form);
 }
 
+async function viewBankdaten(v, ME, { api, coreApi }) {
+	if (!ME.person) {
+		put(v, lrPageHeader({ kicker: _t('Leiterrunde · Finances'), title: _t('Bank details') }),
+			h('p', { class: 'lr-empty' }, _t('Your account is not linked to a person.')));
+		return;
+	}
+	bankForm(v, ME, { api, coreApi }, ME.person.id, true);
+}
+
+async function bankForm(v, ME, { api, coreApi }, personId, isOwn) {
+	const data = await api('/bank/' + personId).catch((e) => { toast(e.message); return null; });
+	if (data === null) { location.hash = '#/auslagen'; return; }
+	const holder = h('input', { value: data.holder || '' });
+	const iban = h('input', { value: '', placeholder: data.has_details ? data.iban_masked : 'DE00 0000 0000 0000 0000 00', autocomplete: 'off' });
+	const bic = h('input', { value: data.bic || '', autocomplete: 'off' });
+	const revealBtn = h('button', { class: 'lr-btn quiet', onclick: async () => {
+		if (revealBtn.dataset.full) {
+			revealBtn.textContent = data.iban_masked + ' ';
+			delete revealBtn.dataset.full;
+			return;
+		}
+		try {
+			const full = await api('/bank/' + personId + '?reveal=1');
+			if (full.iban) { revealBtn.textContent = full.iban + ' '; revealBtn.dataset.full = '1'; }
+		} catch (e) { toast(e.message); }
+	} }, (data.iban_masked || '–') + ' ');
+	const save = h('button', { class: 'lr-btn', onclick: async () => {
+		if (!iban.value.trim()) { toast(_t('Please enter the IBAN')); return; }
+		try {
+			await api('/bank/' + personId, { method: 'PUT', json: { iban: iban.value, bic: bic.value || null, holder: holder.value || null } });
+			toast(_t('Saved'), false); bankForm(v, ME, { api, coreApi }, personId, isOwn);
+		} catch (e) { toast(e.message); }
+	} }, _t('Save'));
+	const del = data.has_details ? h('button', { class: 'lr-btn secondary', onclick: async () => {
+		if (!confirm(_t('Delete the stored bank details?'))) return;
+		try { await api('/bank/' + personId, { method: 'DELETE' }); toast(_t('Deleted'), false); bankForm(v, ME, { api, coreApi }, personId, isOwn); }
+		catch (e) { toast(e.message); }
+	} }, _t('Delete')) : null;
+	const back = isOwn ? null : h('button', { class: 'lr-btn quiet', onclick: () => viewAuslagen(v, ME, { api, coreApi }) }, _t('Back'));
+	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Finances'), title: _t('Bank details'),
+			lede: isOwn
+				? _t('Your IBAN is used by the treasury to pay out approved expenses. It is stored encrypted and only visible to you and the treasury.')
+				: _t('Bank details for payouts. The user is notified when you change them.') }),
+		h('div', { class: 'lr-form lr-formgrid' },
+			data.has_details ? h('div', { class: 'lr-f col-12' }, h('label', {}, _t('Stored IBAN')), revealBtn) : null,
+			field(_t('Account holder'), holder, 4),
+			field(_t('IBAN'), iban, 5, data.has_details ? _t('saved – enter a new one to replace it') : null),
+			field(_t('BIC (optional)'), bic, 3),
+			formActions(save, del, back)));
+}
+
 mountApp({
 	appId: APP,
 	title: _t('Finances'),
@@ -561,6 +641,7 @@ mountApp({
 		'#/umsaetze': viewUmsaetze,
 		'#/zahlungen': viewZahlungen,
 		'#/auslagen': viewAuslagen,
+		'#/bankdaten': viewBankdaten,
 		'#/buecher': viewBuecher,
 		'#/buch-neu': viewBuchNeu,
 		'#/import': viewImport,

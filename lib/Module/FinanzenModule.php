@@ -56,6 +56,9 @@ class FinanzenModule implements IModule, IObligationProvider {
 			new DocumentType('beleg', 'Belege (Auslagen)',
 				'Leiterrunde/Belege/{jahr}/{kategorie}',
 				['jahr', 'monat', 'datum', 'vorname', 'nachname', 'kategorie', 'id']),
+			new DocumentType('belegarchiv', 'Belegarchiv (PDF)',
+				'Leiterrunde/Belegarchiv/{jahr}/{kategorie}',
+				['jahr', 'monat', 'datum', 'vorname', 'nachname', 'kategorie', 'id']),
 		];
 	}
 

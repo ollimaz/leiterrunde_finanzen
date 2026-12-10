@@ -34,6 +34,23 @@ if (!class_exists(\OCP\AppFramework\Db\QBMapper::class)) {
 	}');
 }
 
+$vendor = __DIR__ . '/../vendor/autoload.php';
+if (is_file($vendor)) {
+	require_once $vendor;
+}
+
+if (!interface_exists(\OCP\Security\ICrypto::class)) {
+	eval('namespace OCP\\Security; interface ICrypto {
+		public function calculateHMAC(string $message, string $password = ""): string;
+		public function encrypt(string $plaintext, string $password = ""): string;
+		public function decrypt(string $authenticatedCiphertext, string $password = ""): string;
+	}');
+}
+
+if (!interface_exists(\OCP\Files\File::class)) {
+	eval('namespace OCP\\Files; interface File { public function fopen(string $mode); }');
+}
+
 spl_autoload_register(static function (string $class): void {
 	foreach (['OCA\\LeiterrundeFinanzen\\' => __DIR__ . '/../lib/', 'OCA\\Leiterrunde\\' => __DIR__ . '/../../leiterrunde/lib/'] as $prefix => $dir) {
 		if (str_starts_with($class, $prefix)) {

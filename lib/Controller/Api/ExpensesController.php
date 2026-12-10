@@ -20,7 +20,9 @@ use OCA\Leiterrunde\Service\DocumentStorageService;
 use OCA\Leiterrunde\Service\NotificationService;
 use OCA\Leiterrunde\Service\PermissionService;
 use OCA\Leiterrunde\Service\SettingsService;
+use OCA\LeiterrundeFinanzen\Db\BookMapper;
 use OCA\LeiterrundeFinanzen\Service\BookService;
+use OCA\LeiterrundeFinanzen\Service\ExpenseArchiveService;
 use OCA\LeiterrundeFinanzen\Service\ExpenseReceiptPolicy;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -43,6 +45,8 @@ class ExpensesController extends ApiController {
 		private NotificationService $notifications,
 		private SettingsService $settings,
 		private BookService $books,
+		private ExpenseArchiveService $archive,
+		private BookMapper $bookMapper,
 	) {
 		parent::__construct(Application::APP_ID, $request, $logger);
 	}
@@ -86,8 +90,8 @@ class ExpensesController extends ApiController {
 	#[NoAdminRequired]
 	public function create(
 		int $person_id,
-		string $expense_date,
-		float $amount,
+		?string $expense_date = null,
+		?float $amount = null,
 		?string $category = null,
 		?string $description = null,
 		?int $event_id = null,
@@ -104,16 +108,29 @@ class ExpensesController extends ApiController {
 			} else {
 				$this->perm->require('finance.write');
 			}
-			$d = \DateTimeImmutable::createFromFormat('!Y-m-d', $expense_date);
-			if ($d === false || $amount <= 0) {
-				throw new ApiException('Invalid data', 422);
+			$d = $expense_date !== null && $expense_date !== ''
+				? \DateTimeImmutable::createFromFormat('!Y-m-d', $expense_date) : null;
+			if ($expense_date !== null && $expense_date !== '' && $d === false) {
+				throw new ApiException('Invalid date (YYYY-MM-DD)', 422);
+			}
+			if ($amount !== null && $amount <= 0) {
+				throw new ApiException('Invalid amount', 422);
 			}
 			$user = $this->perm->requireLoggedIn();
+			$upload = $this->request->getUploadedFile('file');
+			$hasUpload = is_array($upload) && !empty($upload['tmp_name']) && is_file($upload['tmp_name']);
+			if (!$hasUpload && ($amount === null || $d === null || $d === false)) {
+				throw new ApiException('Upload a receipt or enter date and amount', 422);
+			}
 			$e = new Expense();
 			$e->setPersonId($person_id);
 			$e->setSubmittedBy($user->getUID());
-			$e->setExpenseDate($d->format('Y-m-d'));
-			$e->setAmount(number_format($amount, 2, '.', ''));
+			if ($d !== null && $d !== false) {
+				$e->setExpenseDate($d->format('Y-m-d'));
+			}
+			if ($amount !== null) {
+				$e->setAmount(number_format($amount, 2, '.', ''));
+			}
 			$e->setCategory($category);
 			$e->setDescription($description);
 			$event_id = $this->books->resolveEvent($event_id > 0 ? $event_id : null, $new_event);
@@ -125,8 +142,7 @@ class ExpensesController extends ApiController {
 			}
 			$e->setStatus('pending');
 			$e->setCreatedAt(time());
-			$upload = $this->request->getUploadedFile('file');
-			if (is_array($upload) && !empty($upload['tmp_name']) && is_file($upload['tmp_name'])) {
+			if ($hasUpload) {
 				$vars = $this->docVars($person_id);
 
 				$stored = $this->files->store('beleg', $user->getUID(), $upload, $vars);
@@ -147,7 +163,7 @@ class ExpensesController extends ApiController {
 				$this->settings->notifyGroups('finance'),
 				null,
 				'New expense',
-				"Hello,\n\n" . trim(($person?->getFirstName() ?? '') . ' ' . ($person?->getLastName() ?? '')) . " submitted an expense of {$e->getAmount()} EUR.\n",
+				"Hello,\n\n" . trim(($person?->getFirstName() ?? '') . ' ' . ($person?->getLastName() ?? '')) . " submitted an expense" . ($e->getAmount() !== null ? " of {$e->getAmount()} EUR" : " (receipt only)") . ".\n",
 			);
 			return new JSONResponse($e->jsonSerialize(), Http::STATUS_CREATED);
 		});
@@ -225,7 +241,8 @@ class ExpensesController extends ApiController {
 				throw new ApiException('Only open expenses can be decided', 409);
 			}
 			if ($status === 'approved') {
-				$this->requireReceipt($e);
+				ExpenseReceiptPolicy::requireComplete($e);
+				$this->files->get($e->getFileOwner(), $e->getFileId());
 			}
 			$before = $e->jsonSerialize();
 			$e->setStatus($status);
@@ -310,6 +327,80 @@ class ExpensesController extends ApiController {
 			$this->audit->diff('expense', $e->getId(), $before, $e->jsonSerialize());
 			return $e->jsonSerialize();
 		});
+	}
+
+	#[NoAdminRequired]
+	public function archive(int $id): JSONResponse {
+		return $this->wrap(function () use ($id) {
+			$this->perm->require('expenses.decide');
+			$e = $this->mapper->find($id);
+			if (!in_array($e->getStatus(), ['approved', 'paid'], true)) {
+				throw new ApiException('Only approved or paid expenses can be archived', 409);
+			}
+			$this->requireReceipt($e);
+			$user = $this->perm->requireLoggedIn();
+			$receipt = $this->files->get($e->getFileOwner(), $e->getFileId());
+			$person = null;
+			try { $person = $this->personMapper->find($e->getPersonId()); } catch (\Throwable) {}
+			$personName = $person !== null ? trim($person->getFirstName() . ' ' . $person->getLastName()) : '#' . $e->getPersonId();
+			$bookName = null;
+			if ($e->getBookId() !== null) {
+				try { $bookName = $this->bookMapper->find($e->getBookId())->getName(); } catch (\Throwable) {}
+			}
+			$title = 'Auslage #' . $e->getId() . ' — ' . $personName
+				. ($e->getAmount() !== null ? ' — ' . number_format((float)$e->getAmount(), 2, ',', '.') . ' EUR' : '')
+				. ($e->getExpenseDate() !== null ? ' — ' . $e->getExpenseDate() : '');
+			$notes = ['Angaben'];
+			if ($e->getCategory() !== null && $e->getCategory() !== '') {
+				$notes[] = 'Kategorie: ' . $e->getCategory();
+			}
+			if ($bookName !== null) {
+				$notes[] = 'Buch: ' . $bookName;
+			}
+			if ($e->getDescription() !== null && $e->getDescription() !== '') {
+				$notes[] = 'Beschreibung: ' . $e->getDescription();
+			}
+			if ($e->getDecisionNote() !== null && $e->getDecisionNote() !== '') {
+				$notes[] = 'Vermerk: ' . $e->getDecisionNote();
+			}
+			$notes[] = 'Genehmigt: ' . ($e->getDecidedBy() ?? '–') . ($e->getDecidedAt() !== null ? ', ' . date('d.m.Y', $e->getDecidedAt()) : '');
+			if ($e->getPaidAt() !== null) {
+				$notes[] = 'Ausgezahlt: ' . date('d.m.Y', $e->getPaidAt());
+			}
+			$pdf = $this->archive->build($title, $receipt, $e->getFileName() ?? 'beleg', $notes);
+			$stored = $this->files->storeContent('belegarchiv', $user->getUID(), $pdf,
+				'auslage-' . $e->getId() . '.pdf', $this->docVars($e->getPersonId()));
+			$before = $e->jsonSerialize();
+			$e->setArchiveFileId($stored['file_id']);
+			$e->setArchiveFileOwner($stored['file_owner']);
+			$e->setArchiveFileName($stored['file_name']);
+			$e->setArchivedAt(time());
+			$e = $this->mapper->update($e);
+			$this->audit->diff('expense', $e->getId(), $before, $e->jsonSerialize());
+			return $e->jsonSerialize();
+		});
+	}
+
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	public function archiveFile(int $id): Response {
+		try {
+			$e = $this->mapper->find($id);
+			$this->assertCanView($e);
+			if ($e->getArchiveFileId() === null || $e->getArchiveFileOwner() === null) {
+				throw new ApiException('No archive PDF present', 404);
+			}
+			$file = $this->files->get($e->getArchiveFileOwner(), $e->getArchiveFileId());
+			$res = new StreamResponse($file->fopen('rb'));
+			$res->addHeader('Content-Type', 'application/pdf');
+			$res->addHeader('Content-Disposition', "inline; filename*=UTF-8''" . rawurlencode($e->getArchiveFileName() ?? 'archiv.pdf'));
+			$res->addHeader('X-Content-Type-Options', 'nosniff');
+			return $res;
+		} catch (ApiException $ex) {
+			return new JSONResponse(['error' => $ex->getMessage()], $ex->getStatus());
+		} catch (\OCP\AppFramework\Db\DoesNotExistException) {
+			return new JSONResponse(['error' => 'Nicht gefunden'], 404);
+		}
 	}
 
 	#[NoAdminRequired]

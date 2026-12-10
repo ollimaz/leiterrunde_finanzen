@@ -23,6 +23,10 @@ class Application extends App implements IBootstrap {
 
 	public function __construct() {
 		parent::__construct(self::APP_ID);
+		$autoload = \dirname(__DIR__, 2) . '/vendor/autoload.php';
+		if (is_file($autoload)) {
+			require_once $autoload;
+		}
 	}
 
 	public function register(IRegistrationContext $context): void {

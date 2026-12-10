@@ -24,10 +24,10 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setPaymentMethod(string $v)
  * @method ?int getSourceAccountId()
  * @method void setSourceAccountId(?int $v)
- * @method string getExpenseDate()
- * @method void setExpenseDate(string $v)
- * @method string getAmount()
- * @method void setAmount(string $v)
+ * @method ?string getExpenseDate()
+ * @method void setExpenseDate(?string $v)
+ * @method ?string getAmount()
+ * @method void setAmount(?string $v)
  * @method ?string getCategory()
  * @method void setCategory(?string $v)
  * @method ?string getDescription()
@@ -50,6 +50,14 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setPaidAt(?int $v)
  * @method ?int getTransactionId()
  * @method void setTransactionId(?int $v)
+ * @method ?int getArchiveFileId()
+ * @method void setArchiveFileId(?int $v)
+ * @method ?string getArchiveFileOwner()
+ * @method void setArchiveFileOwner(?string $v)
+ * @method ?string getArchiveFileName()
+ * @method void setArchiveFileName(?string $v)
+ * @method ?int getArchivedAt()
+ * @method void setArchivedAt(?int $v)
  * @method int getCreatedAt()
  * @method void setCreatedAt(int $v)
  */
@@ -60,8 +68,8 @@ class Expense extends BaseEntity {
 	protected ?int $bookId = null;
 	protected string $paymentMethod = 'personal';
 	protected ?int $sourceAccountId = null;
-	protected string $expenseDate = '';
-	protected string $amount = '0';
+	protected ?string $expenseDate = null;
+	protected ?string $amount = null;
 	protected ?string $category = null;
 	protected ?string $description = null;
 	protected ?int $fileId = null;
@@ -73,10 +81,14 @@ class Expense extends BaseEntity {
 	protected ?string $decisionNote = null;
 	protected ?int $paidAt = null;
 	protected ?int $transactionId = null;
+	protected ?int $archiveFileId = null;
+	protected ?string $archiveFileOwner = null;
+	protected ?string $archiveFileName = null;
+	protected ?int $archivedAt = null;
 	protected int $createdAt = 0;
 
 	public function __construct() {
-		foreach (['personId', 'eventId', 'bookId', 'sourceAccountId', 'fileId', 'decidedAt', 'paidAt', 'transactionId', 'createdAt'] as $p) {
+		foreach (['personId', 'eventId', 'bookId', 'sourceAccountId', 'fileId', 'decidedAt', 'paidAt', 'transactionId', 'archiveFileId', 'archivedAt', 'createdAt'] as $p) {
 			$this->addType($p, 'integer');
 		}
 	}
