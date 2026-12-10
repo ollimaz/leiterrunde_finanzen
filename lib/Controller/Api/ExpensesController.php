@@ -89,7 +89,7 @@ class ExpensesController extends ApiController {
 
 	#[NoAdminRequired]
 	public function create(
-		int $person_id,
+		?int $person_id = null,
 		?string $expense_date = null,
 		?float $amount = null,
 		?string $category = null,
@@ -102,6 +102,12 @@ class ExpensesController extends ApiController {
 	): JSONResponse {
 		return $this->wrap(function () use ($person_id, $expense_date, $amount, $category, $description, $event_id, $book_id, $payment_method, $source_account_id, $new_event) {
 			$own = $this->perm->currentPerson();
+			if ($person_id === null) {
+				if ($own === null) {
+					throw new ApiException('No person is linked to your account', 422);
+				}
+				$person_id = $own->getId();
+			}
 			$isOwn = $own !== null && $own->getId() === $person_id;
 			if ($isOwn) {
 				$this->perm->require('expenses.submitOwn');
@@ -299,6 +305,9 @@ class ExpensesController extends ApiController {
 			$res->addHeader('Content-Type', $file->getMimeType());
 			$res->addHeader('Content-Disposition', "inline; filename*=UTF-8''" . rawurlencode($e->getFileName() ?? 'beleg'));
 			$res->addHeader('X-Content-Type-Options', 'nosniff');
+			$csp = new Http\EmptyContentSecurityPolicy();
+			$csp->addAllowedFrameAncestorDomain("'self'");
+			$res->setContentSecurityPolicy($csp);
 			return $res;
 		} catch (ApiException $ex) {
 			return new JSONResponse(['error' => $ex->getMessage()], $ex->getStatus());

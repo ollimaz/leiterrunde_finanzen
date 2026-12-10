@@ -202,7 +202,13 @@
         "Receipt (photo or PDF)": "Beleg (Foto oder PDF)",
         "Note (optional)": "Anmerkung (optional)",
         "What is it for? Helps the treasury assign it.": "Wofür ist es? Hilft der Kasse bei der Zuordnung.",
-        "Please select a receipt photo or PDF": "Bitte ein Belegfoto oder PDF auswählen"
+        "Please select a receipt photo or PDF": "Bitte ein Belegfoto oder PDF auswählen",
+        "Open receipt in new tab": "Beleg in neuem Tab öffnen",
+        "This file type cannot be previewed – open it in a new tab.": "Dieser Dateityp kann nicht vorgeschaut werden – in neuem Tab öffnen.",
+        "Save & approve": "Speichern & genehmigen",
+        "Approved": "Genehmigt",
+        "Rejected": "Abgelehnt",
+        "Review": "Prüfen"
     },
     "pluralForm": "nplurals=2; plural=(n != 1);"
 }

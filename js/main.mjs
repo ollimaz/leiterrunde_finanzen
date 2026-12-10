@@ -254,8 +254,7 @@ async function viewAuslagen(v, ME, { api, coreApi }) {
 				} } : null,
 			].filter(Boolean);
 			const acts = [
-				canDecide && e.status === 'pending' ? h('button', { class: 'lr-btn secondary', onclick: () => act(e.id, 'approve') }, _t('Approve')) : null,
-				canDecide && e.status === 'pending' ? h('button', { class: 'lr-btn secondary', onclick: () => act(e.id, 'reject') }, _t('Reject')) : null,
+				canDecide && e.status === 'pending' ? h('button', { class: 'lr-btn secondary', onclick: () => expenseForm(v, ME, { api, coreApi }, e, cats) }, _t('Review')) : null,
 				canPay && e.status === 'approved' ? h('button', { class: 'lr-btn secondary', onclick: () => act(e.id, 'pay') }, _t('Pay')) : null,
 				canDecide && (e.status === 'approved' || e.status === 'paid') ? h('button', { class: 'lr-btn secondary', onclick: async () => {
 					try { await api('/expenses/' + e.id + '/archive', { method: 'POST', json: {} }); toast(_t('Archive PDF created'), false); reload(); }
@@ -303,26 +302,62 @@ function receiptUpload(e, api, reload) {
 	return h('span', {}, input, btn);
 }
 
+function receiptPreview(e) {
+	if (!e.file_id) return null;
+	const url = OC.generateUrl('/apps/' + APP + '/api/expenses/' + e.id + '/file');
+	const ext = (e.file_name || '').split('.').pop().toLowerCase();
+	const open = h('a', { class: 'lr-small', href: url, target: '_blank' }, _t('Open receipt in new tab'));
+	let viewer;
+	if (['jpg', 'jpeg', 'png'].includes(ext)) {
+		viewer = h('img', { class: 'lr-receipt-img', src: url, alt: _t('Receipt') });
+	} else if (ext === 'pdf') {
+		viewer = h('iframe', { class: 'lr-receipt-pdf', src: url, title: _t('Receipt') });
+	} else {
+		viewer = h('p', { class: 'lr-muted' }, _t('This file type cannot be previewed — open it in a new tab.'));
+	}
+	return h('div', { class: 'lr-review-receipt' }, viewer, h('div', {}, open));
+}
+
 async function expenseForm(v, ME, { api, coreApi }, e, cats) {
 	const pay = await paymentSelectors(api, e);
-	const date = h('input', { type: 'date', max: new Date().toISOString().slice(0, 10), value: e.expense_date }),
-		amount = h('input', { type: 'number', step: '0.01', min: '0.01', inputmode: 'decimal', value: e.amount }),
-		cat = cats.length ? h('select', {}, ...cats.map(c => h('option', { value: c, selected: e.category === c }, c))) : h('input', { value: e.category || '' }),
+	const canDecide = ME.caps['expenses.decide'];
+	const date = h('input', { type: 'date', max: new Date().toISOString().slice(0, 10), value: e.expense_date || '' }),
+		amount = h('input', { type: 'number', step: '0.01', min: '0.01', inputmode: 'decimal', value: e.amount ?? '' }),
+		cat = cats.length ? h('select', {}, h('option', { value: '' }, '–'), ...cats.map(c => h('option', { value: c, selected: e.category === c }, c))) : h('input', { value: e.category || '' }),
 		desc = h('input', { value: e.description || '' });
+	const save = async (then) => {
+		const pv = pay.values();
+		const body = { category: cat.value || null, description: desc.value || null, event_id: pv.event_id, book_id: pv.book_id, payment_method: pv.payment_method, source_account_id: pv.source_account_id };
+		if (date.value) body.expense_date = date.value;
+		if (+amount.value > 0) body.amount = +amount.value;
+		await api('/expenses/' + e.id, { method: 'PUT', json: body });
+		if (then) await then();
+	};
+	const back = () => viewAuslagen(v, ME, { api, coreApi });
+	const decideBtn = (action, label, cls) => h('button', { class: 'lr-btn ' + cls, onclick: async (ev) => {
+		ev.target.disabled = true;
+		try {
+			await save(async () => api('/expenses/' + e.id + '/' + action, { method: 'POST', json: {} }));
+			toast(action === 'approve' ? _t('Approved') : _t('Rejected'), false); back();
+		} catch (er) { toast(er.message); ev.target.disabled = false; }
+	} }, label);
 	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Finances'), title: _t('Edit expense') }),
-		h('div', { class: 'lr-form lr-formgrid' },
-			field(_t('Date'), date, 3), field(_t('Amount'), amount, 3),
-			field(_t('Category'), cat, 4), field(_t('Description'), desc, 8),
-			field(_t('Event'), pay.eventSel, 4), field(_t('Accounting book'), pay.bookSel, 4),
-			field(_t('Payment method'), pay.methodSel, 4), field(_t('Source account'), pay.accSel, 4),
-			formActions(
-				h('button', { class: 'lr-btn', onclick: async () => {
-					if (!date.value || !(+amount.value > 0)) { toast(_t('Please enter a date and an amount')); return; }
-					const pv = pay.values();
-					try { await api('/expenses/' + e.id, { method: 'PUT', json: { expense_date: date.value, amount: +amount.value, category: cat.value || null, description: desc.value || null, event_id: pv.event_id, book_id: pv.book_id, payment_method: pv.payment_method, source_account_id: pv.source_account_id } }); toast(_t('Saved'), false); viewAuslagen(v, ME, { api, coreApi }); }
-					catch (er) { toast(er.message); }
-				} }, _t('Save')),
-				h('button', { class: 'lr-btn secondary', onclick: () => viewAuslagen(v, ME, { api, coreApi }) }, _t('Cancel')))));
+		h('div', { class: 'lr-review' },
+			receiptPreview(e),
+			h('div', { class: 'lr-form lr-formgrid' },
+				field(_t('Date'), date, 3), field(_t('Amount'), amount, 3),
+				field(_t('Category'), cat, 4), field(_t('Description'), desc, 8),
+				field(_t('Event'), pay.eventSel, 4), field(_t('Accounting book'), pay.bookSel, 4),
+				field(_t('Payment method'), pay.methodSel, 4), field(_t('Source account'), pay.accSel, 4),
+				formActions(
+					h('button', { class: 'lr-btn', onclick: async (ev) => {
+						ev.target.disabled = true;
+						try { await save(); toast(_t('Saved'), false); back(); }
+						catch (er) { toast(er.message); ev.target.disabled = false; }
+					} }, _t('Save')),
+					canDecide && e.status === 'pending' ? decideBtn('approve', _t('Save & approve'), 'secondary') : null,
+					canDecide && e.status === 'pending' ? decideBtn('reject', _t('Reject'), 'secondary') : null,
+					h('button', { class: 'lr-btn quiet', onclick: back }, _t('Cancel'))))));
 }
 
 async function viewBuecher(v, ME, { api }) {
