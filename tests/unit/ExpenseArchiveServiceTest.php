@@ -83,6 +83,24 @@ class ExpenseArchiveServiceTest extends TestCase {
 		}
 	}
 
+	public function testOversizedImageRejected(): void {
+		$chunk = static function (string $type, string $data): string {
+			return pack('N', strlen($data)) . $type . $data . pack('N', crc32($type . $data));
+		};
+		$png = "\x89PNG\r\n\x1a\n"
+			. $chunk('IHDR', pack('NNCCCCC', 20000, 20000, 8, 2, 0, 0, 0))
+			. $chunk('IEND', '');
+		$tmp = (string)tempnam(sys_get_temp_dir(), 'lrt') . '.png';
+		file_put_contents($tmp, $png);
+		try {
+			$this->expectException(ApiException::class);
+			$this->expectExceptionMessage('too large');
+			(new ExpenseArchiveService())->build('t', $this->fileOf($tmp), 'beleg.png', []);
+		} finally {
+			@unlink($tmp);
+		}
+	}
+
 	public function testBrokenImageRejected(): void {
 		$tmp = (string)tempnam(sys_get_temp_dir(), 'lrt') . '.png';
 		file_put_contents($tmp, 'not an image');

@@ -27,6 +27,10 @@ class ExpenseArchiveService {
 	/** Bound resource use when importing multi-page PDF receipts. */
 	private const MAX_PAGES = 50;
 
+	/** Bound image decode memory before embedding uploaded receipts. */
+	private const MAX_IMAGE_PIXELS = 25000000;
+	private const MAX_IMAGE_DIMENSION = 10000;
+
 	/**
 	 * @param string[] $noteLines pre-formatted UTF-8 lines printed below the receipt
 	 * @return string PDF bytes
@@ -52,6 +56,10 @@ class ExpenseArchiveService {
 			$size = @getimagesize($tmp);
 			if ($size === false || $size[0] <= 0 || $size[1] <= 0) {
 				throw new ApiException('The receipt image could not be read', 422);
+			}
+			if ($size[0] > self::MAX_IMAGE_DIMENSION || $size[1] > self::MAX_IMAGE_DIMENSION
+				|| $size[0] * $size[1] > self::MAX_IMAGE_PIXELS) {
+				throw new ApiException('The receipt image is too large — resize it before uploading', 422);
 			}
 			$pdf = $this->newPdf();
 			$this->writeHeader($pdf, $title);
