@@ -233,9 +233,18 @@
         "Your receipts for this event": "Deine Belege für diese Veranstaltung",
         "Open in Finances": "In Finanzen öffnen",
         "This file type cannot be previewed — open it in a new tab.": "Dieser Dateityp kann nicht vorgeschaut werden – in neuem Tab öffnen.",
-        "_Submit %n receipt_::_Submit %n receipts_": ["%n Beleg einreichen", "%n Belege einreichen"],
-        "_%n receipt submitted_::_%n receipts submitted_": ["%n Beleg eingereicht", "%n Belege eingereicht"],
-        "_%n receipt could not be submitted_::_%n receipts could not be submitted_": ["%n Beleg konnte nicht eingereicht werden", "%n Belege konnten nicht eingereicht werden"],
+        "_Submit %n receipt_::_Submit %n receipts_": [
+            "%n Beleg einreichen",
+            "%n Belege einreichen"
+        ],
+        "_%n receipt submitted_::_%n receipts submitted_": [
+            "%n Beleg eingereicht",
+            "%n Belege eingereicht"
+        ],
+        "_%n receipt could not be submitted_::_%n receipts could not be submitted_": [
+            "%n Beleg konnte nicht eingereicht werden",
+            "%n Belege konnten nicht eingereicht werden"
+        ],
         "New expense": "Neue Auslage",
         "Hello,": "Hallo,",
         "%s submitted a receipt.": "%s hat einen Beleg eingereicht.",
@@ -271,7 +280,19 @@
         "The BIC is not valid": "Die BIC ist ungültig",
         "Account holder name is too long": "Der Name ist zu lang",
         "Name of the bank (optional)": "Name der Bank (optional)",
-        "The bank name is too long": "Der Name der Bank ist zu lang"
+        "The bank name is too long": "Der Name der Bank ist zu lang",
+        "Expense categories": "Kategorien für Auslagen",
+        "Test saved connection": "Gespeicherte Verbindung testen",
+        "Mailbox that receives the statements of the bank.": "Postfach, in dem die Auszüge der Bank ankommen.",
+        "Import file": "Datei importieren",
+        "Choices when someone submits an expense.": "Auswahl, wenn jemand eine Auslage einreicht.",
+        "Automatic fetch of bank statements": "Automatischer Abruf der Kontoauszüge",
+        "Settings": "Einstellungen",
+        "Bank and books": "Bank und Bücher",
+        "Your refunds go to": "Deine Erstattungen gehen an",
+        "Error": "Fehler",
+        "Change bank details": "Bankdaten ändern",
+        "Accounts of the organization, with account holder and IBAN.": "Konten der Organisation, mit Kontoinhaber und IBAN."
     },
     "pluralForm": "nplurals=2; plural=(n != 1);"
 }

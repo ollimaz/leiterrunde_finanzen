@@ -2,6 +2,16 @@
 
 What is new for the people using this app. Older versions: https://github.com/ollimaz/leiterrunde_finanzen/releases
 
+## 0.0.11 – 2026-12-25
+
+### Changed
+
+- **Fewer menu items:** Eight become four: Expenses, Incoming payments, Bank and books, Settings. People without rights for the treasury only see the expenses.
+- **Bank details with the expenses:** The expenses page shows at the top which account your refunds go to, and lets you change it.
+- **Bank and books:** Bank transactions and accounting books are two views of one page. “Fetch now” and “Import file” are right above them.
+- **Settings in the app:** Bank accounts, the automatic fetch of bank statements and the expense categories are under “Settings”.
+- Old links and bookmarks keep working.
+
 ## 0.0.10 – 2026-12-25
 
 ### New

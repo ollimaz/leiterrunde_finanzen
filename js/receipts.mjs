@@ -128,7 +128,7 @@ export async function bankHint(personId) {
 	const bank = await finApi('/bank/' + personId).catch(() => null);
 	if (!bank || bank.has_details) return null;
 	return h('p', { class: 'lr-small', style: 'margin:8px 0' }, _t('The treasury needs your IBAN for refunds.'), ' ',
-		h('a', { href: OC.generateUrl('/apps/' + APP + '/') + '#/bankdaten' }, _t('Add bank details')));
+		h('a', { href: OC.generateUrl('/apps/' + APP + '/') + '#/auslagen/bankdaten' }, _t('Add bank details')));
 }
 
 /** The "Receipts" tab of an event. */

@@ -93,7 +93,7 @@ class FinanzenModule implements IModule, IObligationProvider {
 					if ($a >= 0) { $months[$k]['value'] += $a; } else { $months[$k]['secondary'] += -$a; }
 				}
 			}
-			$tiles[] = new OverviewTile('finance.cashflow', $this->l10n->t('Income & expenditure'), 'info', null, [], '/apps/leiterrunde_finanzen/#/umsaetze', null,
+			$tiles[] = new OverviewTile('finance.cashflow', $this->l10n->t('Income & expenditure'), 'info', null, [], '/apps/leiterrunde_finanzen/#/bank', null,
 				['type' => 'columns', 'unit' => '€', 'series' => array_values($months)]);
 			$byStatus = [];
 			$openSum = 0.0;
@@ -115,7 +115,7 @@ class FinanzenModule implements IModule, IObligationProvider {
 					. ($st['errors'] > 0 ? ', ' . $this->l10n->n('%n error', '%n errors', $st['errors']) : '')
 					. ($st['message'] !== null ? ': ' . $st['message'] : '')));
 			$tiles[] = new OverviewTile('finance.imap', $this->l10n->t('Last IMAP fetch'), ($st !== null && !$st['ok']) ? 'fail' : 'ok', null,
-				[['label' => $label, 'ts' => $st !== null ? $st['ts'] : null]], '/apps/leiterrunde_finanzen/#/import');
+				[['label' => $label, 'ts' => $st !== null ? $st['ts'] : null]], '/apps/leiterrunde_finanzen/#/bank');
 		}
 		return $tiles;
 	}
