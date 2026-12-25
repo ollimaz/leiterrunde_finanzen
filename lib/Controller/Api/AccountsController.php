@@ -10,11 +10,11 @@ declare(strict_types=1);
 namespace OCA\LeiterrundeFinanzen\Controller\Api;
 
 use OCA\Leiterrunde\Controller\Api\ApiController;
-use OCA\Leiterrunde\AppInfo\Application;
 use OCA\LeiterrundeFinanzen\Db\Account;
 use OCA\LeiterrundeFinanzen\Db\AccountMapper;
 use OCA\Leiterrunde\Exception\ApiException;
 use OCA\Leiterrunde\Service\AuditService;
+use OCA\LeiterrundeFinanzen\Service\BankDetailsService;
 use OCA\LeiterrundeFinanzen\Service\BankMail\ParserRegistry;
 use OCA\Leiterrunde\Service\PermissionService;
 use OCP\AppFramework\Http;
@@ -33,7 +33,7 @@ class AccountsController extends ApiController {
 		private ParserRegistry $parsers,
 		private AuditService $audit,
 	) {
-		parent::__construct(Application::APP_ID, $request, $logger);
+		parent::__construct('leiterrunde_finanzen', $request, $logger);
 	}
 
 	#[NoAdminRequired]
@@ -61,15 +61,18 @@ class AccountsController extends ApiController {
 		?string $parser_key = null,
 		?string $mail_hint = null,
 		bool $active = true,
+		?string $holder = null,
+		?string $bic = null,
+		?string $bank = null,
 	): JSONResponse {
-		return $this->wrap(function () use ($name, $iban, $parser_key, $mail_hint, $active) {
+		return $this->wrap(function () use ($name, $iban, $parser_key, $mail_hint, $active, $holder, $bic, $bank) {
 			$this->perm->require('finance.write');
 			if (trim($name) === '') {
 				throw new ApiException('Name required', 422);
 			}
 			$a = new Account();
 			$a->setName(trim($name));
-			$a->setIban($iban);
+			$this->setPaymentData($a, $iban, $holder, $bic, $bank);
 			$a->setParserKey($parser_key);
 			$a->setMailHint($mail_hint);
 			$a->setActive($active);
@@ -87,13 +90,16 @@ class AccountsController extends ApiController {
 		?string $parser_key = null,
 		?string $mail_hint = null,
 		?bool $active = null,
+		?string $holder = null,
+		?string $bic = null,
+		?string $bank = null,
 	): JSONResponse {
-		return $this->wrap(function () use ($id, $name, $iban, $parser_key, $mail_hint, $active) {
+		return $this->wrap(function () use ($id, $name, $iban, $parser_key, $mail_hint, $active, $holder, $bic, $bank) {
 			$this->perm->require('finance.write');
 			$a = $this->mapper->find($id);
 			$before = $a->jsonSerialize();
 			if ($name !== null) $a->setName(trim($name));
-			if ($iban !== null) $a->setIban($iban);
+			$this->setPaymentData($a, $iban, $holder, $bic, $bank);
 			if ($parser_key !== null) $a->setParserKey($parser_key);
 			if ($mail_hint !== null) $a->setMailHint($mail_hint);
 			if ($active !== null) $a->setActive($active);
@@ -101,6 +107,35 @@ class AccountsController extends ApiController {
 			$this->audit->diff('account', $a->getId(), $before, $a->jsonSerialize());
 			return $a->jsonSerialize();
 		});
+	}
+
+	/** Families may get these in an email, so a typing error must not get through. Null leaves a value as it is. */
+	private function setPaymentData(Account $a, ?string $iban, ?string $holder, ?string $bic, ?string $bank): void {
+		if ($iban !== null && $iban !== $a->getIban()) {
+			if (trim($iban) !== '' && !BankDetailsService::isValidIban($iban)) {
+				throw new ApiException('The IBAN is not valid (checksum mismatch)', 422);
+			}
+			$a->setIban(trim($iban) !== '' ? BankDetailsService::formatIban($iban) : null);
+		}
+		if ($holder !== null) {
+			if (mb_strlen(trim($holder)) > 200) {
+				throw new ApiException('Account holder name is too long', 422);
+			}
+			$a->setHolder(trim($holder) !== '' ? trim($holder) : null);
+		}
+		if ($bic !== null) {
+			$bic = strtoupper((string)preg_replace('/\s+/', '', $bic));
+			if (!BankDetailsService::isValidBic($bic)) {
+				throw new ApiException('The BIC is not valid', 422);
+			}
+			$a->setBic($bic !== '' ? $bic : null);
+		}
+		if ($bank !== null) {
+			if (mb_strlen(trim($bank)) > 200) {
+				throw new ApiException('The bank name is too long', 422);
+			}
+			$a->setBank(trim($bank) !== '' ? trim($bank) : null);
+		}
 	}
 
 	#[NoAdminRequired]

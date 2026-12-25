@@ -19,6 +19,17 @@ class ExpenseReceiptPolicy {
 		}
 	}
 
+	/** A file the server refused (e.g. too large) must not end up as an expense without a receipt. */
+	public static function requireTransferred(?array $upload): void {
+		$error = (int)($upload['error'] ?? UPLOAD_ERR_NO_FILE);
+		if ($error === UPLOAD_ERR_INI_SIZE || $error === UPLOAD_ERR_FORM_SIZE) {
+			throw new ApiException('The file is too large for this server', 422);
+		}
+		if ($error !== UPLOAD_ERR_OK && $error !== UPLOAD_ERR_NO_FILE) {
+			throw new ApiException('The file could not be uploaded, please try again', 422);
+		}
+	}
+
 	/**
 	 * Approval gate: the treasurer completes everything the submitter left
 	 * open — a receipt-only upload must not be approvable as-is.
@@ -32,6 +43,19 @@ class ExpenseReceiptPolicy {
 		if ($date === null || \DateTimeImmutable::createFromFormat('!Y-m-d', $date) === false) {
 			throw new ApiException('Enter a date before approving this expense', 422);
 		}
+		if (in_array($e->getPaymentMethod(), ['card', 'transfer'], true) && $e->getSourceAccountId() === null) {
+			throw new ApiException('Select the bank account used for this payment', 422);
+		}
+	}
+
+	/** Card, transfer and cash already left the organization's money: only advances are paid back to the person. */
+	public static function isRefund(Expense $e): bool {
+		return $e->getPaymentMethod() === 'personal';
+	}
+
+	public static function canReopen(Expense $e): bool {
+		return in_array($e->getStatus(), ['approved', 'rejected'], true)
+			|| ($e->getStatus() === 'paid' && !self::isRefund($e));
 	}
 
 	public static function requirePending(string $status): void {

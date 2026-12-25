@@ -10,7 +10,6 @@ declare(strict_types=1);
 namespace OCA\LeiterrundeFinanzen\Controller\Api;
 
 use OCA\Leiterrunde\Controller\Api\ApiController;
-use OCA\Leiterrunde\AppInfo\Application;
 use OCA\LeiterrundeFinanzen\Db\Expense;
 use OCA\LeiterrundeFinanzen\Db\ExpenseMapper;
 use OCA\Leiterrunde\Db\PersonMapper;
@@ -30,6 +29,7 @@ use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\AppFramework\Http\Response;
 use OCP\AppFramework\Http\StreamResponse;
+use OCP\IL10N;
 use OCP\IRequest;
 use Psr\Log\LoggerInterface;
 
@@ -47,8 +47,9 @@ class ExpensesController extends ApiController {
 		private BookService $books,
 		private ExpenseArchiveService $archive,
 		private BookMapper $bookMapper,
+		private IL10N $l,
 	) {
-		parent::__construct(Application::APP_ID, $request, $logger);
+		parent::__construct('leiterrunde_finanzen', $request, $logger);
 	}
 
 	#[NoAdminRequired]
@@ -63,17 +64,17 @@ class ExpensesController extends ApiController {
 
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
-	public function index(?int $person_id = null, ?string $status = null): JSONResponse {
-		return $this->wrap(function () use ($person_id, $status) {
+	public function index(?int $person_id = null, ?string $status = null, ?int $event_id = null): JSONResponse {
+		return $this->wrap(function () use ($person_id, $status, $event_id) {
 			if ($this->perm->has('expenses.readAll')) {
-				return array_map(static fn ($e) => $e->jsonSerialize(), $this->mapper->findFiltered($person_id, $status));
+				return array_map(static fn ($e) => $e->jsonSerialize(), $this->mapper->findFiltered($person_id, $status, $event_id));
 			}
 			$this->perm->require('expenses.submitOwn');
 			$own = $this->perm->currentPerson();
 			if ($own === null) {
 				return [];
 			}
-			return array_map(static fn ($e) => $e->jsonSerialize(), $this->mapper->findFiltered($own->getId(), $status));
+			return array_map(static fn ($e) => $e->jsonSerialize(), $this->mapper->findFiltered($own->getId(), $status, $event_id));
 		});
 	}
 
@@ -124,6 +125,7 @@ class ExpensesController extends ApiController {
 			}
 			$user = $this->perm->requireLoggedIn();
 			$upload = $this->request->getUploadedFile('file');
+			ExpenseReceiptPolicy::requireTransferred($upload);
 			$hasUpload = is_array($upload) && !empty($upload['tmp_name']) && is_file($upload['tmp_name']);
 			if (!$hasUpload && ($amount === null || $d === null || $d === false)) {
 				throw new ApiException('Upload a receipt or enter date and amount', 422);
@@ -142,15 +144,14 @@ class ExpensesController extends ApiController {
 			$event_id = $this->books->resolveEvent($event_id > 0 ? $event_id : null, $new_event);
 			$fields = $this->books->expenseFields(
 				$event_id, $book_id > 0 ? $book_id : null,
-				$payment_method, $source_account_id > 0 ? $source_account_id : null);
+				$payment_method, $source_account_id > 0 ? $source_account_id : null, draft: true);
 			foreach ($fields as $k => $v) {
 				$e->{'set' . str_replace(' ', '', ucwords(str_replace('_', ' ', $k)))}($v);
 			}
 			$e->setStatus('pending');
 			$e->setCreatedAt(time());
 			if ($hasUpload) {
-				$vars = $this->docVars($person_id);
-
+				$vars = $this->docVars($person_id, $e->getEventId());
 				$stored = $this->files->store('beleg', $user->getUID(), $upload, $vars);
 				$e->setFileId($stored['file_id']);
 				$e->setFileOwner($stored['file_owner']);
@@ -163,13 +164,21 @@ class ExpensesController extends ApiController {
 				$person ??= $this->personMapper->find($person_id);
 			} catch (\Throwable) {
 			}
+			$eventTitle = $this->books->eventTitle($e->getEventId());
 			$this->notifications->notifyState(
 				'expense_submitted',
 				['person_id' => $person_id, 'first_name' => $person?->getFirstName() ?? '', 'last_name' => $person?->getLastName() ?? ''],
 				$this->settings->notifyGroups('finance'),
 				null,
-				'New expense',
-				"Hello,\n\n" . trim(($person?->getFirstName() ?? '') . ' ' . ($person?->getLastName() ?? '')) . " submitted an expense" . ($e->getAmount() !== null ? " of {$e->getAmount()} EUR" : " (receipt only)") . ".\n",
+				$this->l->t('New expense'),
+				// The core translates the text again, so a percent sign must not look like a placeholder.
+				str_replace('%', '%%', implode("\n", array_filter([
+					$this->l->t('Hello,') . "\n",
+					$this->l->t('%s submitted a receipt.', [trim(($person?->getFirstName() ?? '') . ' ' . ($person?->getLastName() ?? ''))]),
+					$e->getAmount() !== null ? $this->l->t('Amount: %s EUR', [number_format((float)$e->getAmount(), 2, ',', '.')]) : null,
+					$this->l->t('Payment method: %s', [$this->l->t(['cash' => 'Cash', 'card' => 'Card', 'transfer' => 'Bank transfer'][$e->getPaymentMethod()] ?? 'Personal advance')]),
+					$eventTitle !== null ? $this->l->t('Event: %s', [$eventTitle]) : null,
+				], static fn ($line) => $line !== null)) . "\n"),
 			);
 			return new JSONResponse($e->jsonSerialize(), Http::STATUS_CREATED);
 		});
@@ -218,7 +227,7 @@ class ExpensesController extends ApiController {
 					array_key_exists('event_id', $params) ? ($event_id > 0 ? $event_id : null) : $e->getEventId(),
 					array_key_exists('book_id', $params) ? ($book_id > 0 ? $book_id : null) : $e->getBookId(),
 					$payment_method ?? $e->getPaymentMethod(),
-					array_key_exists('source_account_id', $params) ? ($source_account_id > 0 ? $source_account_id : null) : $e->getSourceAccountId());
+					array_key_exists('source_account_id', $params) ? ($source_account_id > 0 ? $source_account_id : null) : $e->getSourceAccountId(), draft: true);
 				foreach ($fields as $k => $v) {
 					$e->{'set' . str_replace(' ', '', ucwords(str_replace('_', ' ', $k)))}($v);
 				}
@@ -255,6 +264,11 @@ class ExpensesController extends ApiController {
 			$e->setDecidedBy($this->perm->requireLoggedIn()->getUID());
 			$e->setDecidedAt(time());
 			$e->setDecisionNote($note);
+			if ($status === 'approved' && !ExpenseReceiptPolicy::isRefund($e)) {
+				// Nothing is left to pay out.
+				$e->setStatus('paid');
+				$e->setPaidAt(time());
+			}
 			$e = $this->mapper->update($e);
 			$this->audit->diff('expense', $e->getId(), $before, $e->jsonSerialize());
 			return $e->jsonSerialize();
@@ -323,11 +337,12 @@ class ExpensesController extends ApiController {
 			$this->perm->assertRecordMutation($e->getPersonId(), $e->getSubmittedBy(), $e->getStatus(), 'expenses.decide');
 			ExpenseReceiptPolicy::requirePending($e->getStatus());
 			$upload = $this->request->getUploadedFile('file');
+			ExpenseReceiptPolicy::requireTransferred($upload);
 			if (!is_array($upload) || empty($upload['tmp_name']) || !is_file($upload['tmp_name'])) {
 				throw new ApiException('No file uploaded', 422);
 			}
 			$stored = $this->files->store('beleg', $this->perm->requireLoggedIn()->getUID(), $upload,
-				$this->files->personVars($this->personMapper, $e->getPersonId()) + ['kategorie' => $e->getCategory() ?? '']);
+				['kategorie' => $e->getCategory() ?? ''] + $this->docVars($e->getPersonId(), $e->getEventId()));
 			$before = $e->jsonSerialize();
 			$e->setFileId($stored['file_id']);
 			$e->setFileOwner($stored['file_owner']);
@@ -378,7 +393,7 @@ class ExpensesController extends ApiController {
 			}
 			$pdf = $this->archive->build($title, $receipt, $e->getFileName() ?? 'beleg', $notes);
 			$stored = $this->files->storeContent('belegarchiv', $user->getUID(), $pdf,
-				'auslage-' . $e->getId() . '.pdf', $this->docVars($e->getPersonId()));
+				'auslage-' . $e->getId() . '.pdf', $this->docVars($e->getPersonId(), $e->getEventId()));
 			$before = $e->jsonSerialize();
 			$e->setArchiveFileId($stored['file_id']);
 			$e->setArchiveFileOwner($stored['file_owner']);
@@ -417,7 +432,7 @@ class ExpensesController extends ApiController {
 		return $this->wrap(function () use ($id) {
 			$this->perm->require('expenses.decide');
 			$e = $this->mapper->find($id);
-			if (!in_array($e->getStatus(), ['approved', 'rejected'], true)) {
+			if (!ExpenseReceiptPolicy::canReopen($e)) {
 				throw new ApiException('Only approved or rejected expenses can be reopened', 409);
 			}
 			$before = $e->jsonSerialize();
@@ -425,6 +440,8 @@ class ExpensesController extends ApiController {
 			$e->setDecidedBy(null);
 			$e->setDecidedAt(null);
 			$e->setDecisionNote(null);
+			$e->setPaidAt(null);
+			$e->setTransactionId(null);
 			$e = $this->mapper->update($e);
 			$this->audit->diff('expense', $e->getId(), $before, $e->jsonSerialize());
 			return $e->jsonSerialize();
@@ -436,9 +453,10 @@ class ExpensesController extends ApiController {
 		$this->files->get($expense->getFileOwner(), $expense->getFileId());
 	}
 
-	private function docVars(int $personId): array {
+	private function docVars(int $personId, ?int $eventId): array {
 		return $this->files->personVars($this->personMapper, $personId)
-			+ ['kategorie' => (string)($this->request->getParam('category') ?? '')];
+			+ ['kategorie' => (string)($this->request->getParam('category') ?? ''),
+				'veranstaltung' => $this->books->eventTitle($eventId) ?? ''];
 	}
 
 	private function assertCanView(Expense $e): void {

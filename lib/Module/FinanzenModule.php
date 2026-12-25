@@ -55,10 +55,10 @@ class FinanzenModule implements IModule, IObligationProvider {
 		return [
 			new DocumentType('beleg', 'Belege (Auslagen)',
 				'Leiterrunde/Belege/{jahr}/{kategorie}',
-				['jahr', 'monat', 'datum', 'vorname', 'nachname', 'kategorie', 'id']),
+				['jahr', 'monat', 'datum', 'vorname', 'nachname', 'kategorie', 'veranstaltung', 'id']),
 			new DocumentType('belegarchiv', 'Belegarchiv (PDF)',
 				'Leiterrunde/Belegarchiv/{jahr}/{kategorie}',
-				['jahr', 'monat', 'datum', 'vorname', 'nachname', 'kategorie', 'id']),
+				['jahr', 'monat', 'datum', 'vorname', 'nachname', 'kategorie', 'veranstaltung', 'id']),
 		];
 	}
 

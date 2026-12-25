@@ -17,6 +17,7 @@ use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IRequest;
+use OCP\Util;
 
 /**
  * Delegates to the core app's shared page renderer. Must not extend
@@ -37,6 +38,8 @@ class PageController extends Controller {
 		if (!$this->appManager->isEnabledForAnyone(Application::CORE_APP_ID)) {
 			return new TemplateResponse(Application::APP_ID, 'core-required', [], 'blank');
 		}
+		Util::addScript(Application::CORE_APP_ID, 'lr-common');
+		Util::addScript(Application::APP_ID, 'receipts', Application::CORE_APP_ID);
 		return (new ModulePageController(Application::APP_ID, $this->request, $this->appManager))->index();
 	}
 }

@@ -43,6 +43,16 @@ class BookService implements IEventAccountingProvider {
 		];
 	}
 
+	/** Title for folder names and messages; null without an event or without access to it. */
+	public function eventTitle(?int $id): ?string {
+		$provider = $id === null ? null : $this->modules->provider(IEventCatalog::class);
+		if ($provider === null || !$this->perm->has('events.read')) { return null; }
+		foreach ($provider->eventOptions() as $event) {
+			if ($event['id'] === $id) { return (string)$event['title']; }
+		}
+		return null;
+	}
+
 	public function requireEvent(?int $id): void {
 		if ($id === null) { return; }
 		if ($id <= 0) { throw new ApiException('Invalid event', 422); }
@@ -91,7 +101,11 @@ class BookService implements IEventAccountingProvider {
 		}
 	}
 
-	public function expenseFields(?int $eventId, ?int $bookId, string $method, ?int $accountId, bool $requireBook = false): array {
+	/**
+	 * With $draft the account of a card payment may stay open: whoever hands in a
+	 * receipt often does not know it. The approval asks for it.
+	 */
+	public function expenseFields(?int $eventId, ?int $bookId, string $method, ?int $accountId, bool $requireBook = false, bool $draft = false): array {
 		$this->requireEvent($eventId);
 		if (!in_array($method, ['personal', 'card', 'transfer', 'cash'], true)) {
 			throw new ApiException('Invalid payment method', 422);
@@ -103,6 +117,13 @@ class BookService implements IEventAccountingProvider {
 		}
 		if (in_array($method, ['card', 'transfer'], true)) {
 			$accountId ??= $book?->getAccountId();
+			if ($draft && $accountId === null && $book === null) {
+				$active = $this->accounts->findAll(true);
+				if (count($active) !== 1) {
+					return ['event_id' => $eventId, 'book_id' => null, 'payment_method' => $method, 'source_account_id' => null];
+				}
+				$accountId = $active[0]->getId();
+			}
 			if ($accountId === null || ($book !== null && ($book->getKind() !== 'bank' || $book->getAccountId() !== $accountId))) {
 				throw new ApiException('Select the bank account used for this payment', 422);
 			}

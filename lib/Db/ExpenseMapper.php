@@ -27,7 +27,7 @@ class ExpenseMapper extends QBMapper {
 	}
 
 	/** @return Expense[] */
-	public function findFiltered(?int $personId = null, ?string $status = null, int $limit = 500): array {
+	public function findFiltered(?int $personId = null, ?string $status = null, ?int $eventId = null, int $limit = 500): array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')->from($this->getTableName())
 			->orderBy('id', 'DESC')->setMaxResults($limit);
@@ -36,6 +36,9 @@ class ExpenseMapper extends QBMapper {
 		}
 		if ($status !== null && $status !== '') {
 			$qb->andWhere($qb->expr()->eq('status', $qb->createNamedParameter($status)));
+		}
+		if ($eventId !== null) {
+			$qb->andWhere($qb->expr()->eq('event_id', $qb->createNamedParameter($eventId, IQueryBuilder::PARAM_INT)));
 		}
 		return $this->findEntities($qb);
 	}

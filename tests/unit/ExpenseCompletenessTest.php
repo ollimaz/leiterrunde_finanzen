@@ -64,4 +64,26 @@ class ExpenseCompletenessTest extends TestCase {
 		$this->expectException(ApiException::class);
 		ExpenseReceiptPolicy::requireComplete($e);
 	}
+
+	public function testCardPaymentNeedsItsAccountForApproval(): void {
+		$e = $this->completeExpense();
+		$e->setPaymentMethod('card');
+		$e->setSourceAccountId(3);
+		ExpenseReceiptPolicy::requireComplete($e);
+		$e->setSourceAccountId(null);
+		$this->expectException(ApiException::class);
+		ExpenseReceiptPolicy::requireComplete($e);
+	}
+
+	public function testOnlyAdvancesAreRefundedAndOthersCanBeReopenedAfterBooking(): void {
+		foreach (['personal' => true, 'card' => false, 'cash' => false, 'transfer' => false] as $method => $refund) {
+			$e = $this->completeExpense();
+			$e->setPaymentMethod($method);
+			$this->assertSame($refund, ExpenseReceiptPolicy::isRefund($e), $method);
+			$e->setStatus('paid');
+			$this->assertSame(!$refund, ExpenseReceiptPolicy::canReopen($e), $method);
+			$e->setStatus('pending');
+			$this->assertFalse(ExpenseReceiptPolicy::canReopen($e), $method);
+		}
+	}
 }

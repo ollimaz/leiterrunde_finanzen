@@ -24,6 +24,7 @@ if (!interface_exists(\OCP\IL10N::class)) {
 if (!class_exists(\OCP\AppFramework\Db\QBMapper::class)) {
 	eval('namespace OCP\\AppFramework\\Db; abstract class QBMapper {}
 	abstract class Entity {
+		public $id = null;
 		protected array $_fieldTypes = [];
 		protected function addType(string $name, string $type): void { $this->_fieldTypes[$name] = $type; }
 		public function __call(string $name, array $args) {

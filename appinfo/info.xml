@@ -22,14 +22,20 @@ Full finance administration for the group:
 • Dashboard widget for open expenses
 
 Requires the Leiterrunde app for persons, roles and permissions.]]></description>
-	<version>0.0.8</version>
+	<version>0.0.10</version>
 	<licence>agpl</licence>
 	<author>Leiterrunde</author>
 	<namespace>LeiterrundeFinanzen</namespace>
 	<category>organization</category>
 	<bugs>https://github.com/ollimaz/leiterrunde_finanzen/issues</bugs>
 	<repository>https://github.com/ollimaz/leiterrunde_finanzen</repository>
+	<screenshot small-thumbnail="https://raw.githubusercontent.com/ollimaz/leiterrunde_finanzen/main/.github/screenshots/auslagen-klein.png">https://raw.githubusercontent.com/ollimaz/leiterrunde_finanzen/main/.github/screenshots/auslagen.png</screenshot>
+	<screenshot small-thumbnail="https://raw.githubusercontent.com/ollimaz/leiterrunde_finanzen/main/.github/screenshots/zahlungseingaenge-klein.png">https://raw.githubusercontent.com/ollimaz/leiterrunde_finanzen/main/.github/screenshots/zahlungseingaenge.png</screenshot>
+	<screenshot small-thumbnail="https://raw.githubusercontent.com/ollimaz/leiterrunde_finanzen/main/.github/screenshots/bankumsaetze-klein.png">https://raw.githubusercontent.com/ollimaz/leiterrunde_finanzen/main/.github/screenshots/bankumsaetze.png</screenshot>
 	<dependencies>
+		<database>mysql</database>
+		<database>pgsql</database>
+		<database>sqlite</database>
 		<nextcloud min-version="29" max-version="36"/>
 		<app min-version="0.0.12">leiterrunde</app>
 	</dependencies>

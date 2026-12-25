@@ -18,9 +18,7 @@ const NAV = [
 ];
 
 const PAYMENT_METHODS = ['personal', 'cash', 'card', 'transfer'];
-function methodLabel(m) {
-	return { personal: _t('Personal advance'), cash: _t('Cash'), card: _t('Card'), transfer: _t('Bank transfer') }[m] || m;
-}
+const { methodLabel } = window.LeiterrundeReceipts;
 
 async function paymentSelectors(api, current = {}) {
 	const opts = await api('/books/options').catch(() => ({ events: [], books: [], accounts: [] }));
@@ -229,13 +227,18 @@ async function viewAuslagen(v, ME, { api, coreApi }) {
 	};
 	const reload = () => viewAuslagen(v, ME, { api, coreApi });
 	const sum = rs => rs.reduce((s, e) => s + +e.amount, 0);
-	const pending = rows.filter(e => e.status === 'pending'), approved = rows.filter(e => e.status === 'approved'), paid = rows.filter(e => e.status === 'paid');
+	const pending = rows.filter(e => e.status === 'pending'), approved = rows.filter(e => e.status === 'approved' && e.payment_method === 'personal'), paid = rows.filter(e => e.status === 'paid');
 	const lv = listView({
 		scope: 'auslagen',
 		search: { placeholder: _t('Search expenses …'), text: e => [name(e.person_id), e.category, e.description].filter(Boolean).join(' ') },
 		filters: [
 			{ key: 'status', label: _t('Status'), options: [{ value: '', label: _t('All') }, ...['pending', 'approved', 'rejected', 'paid'].map(s => ({ value: s, label: BADGE_LABELS[s] || s }))],
 				apply: (e, val) => e.status === val },
+			{ key: 'event', label: _t('Event'), options: [{ value: '', label: _t('All events') },
+				...[...new Set(rows.map(e => e.event_id).filter(Boolean))].map(id => ({ value: String(id), label: eventName(id) }))],
+				apply: (e, val) => String(e.event_id) === val },
+			{ key: 'method', label: _t('Payment method'), options: [{ value: '', label: _t('All payment methods') }, ...PAYMENT_METHODS.map(m => ({ value: m, label: methodLabel(m) }))],
+				apply: (e, val) => e.payment_method === val },
 		],
 		sorts: [
 			{ key: 'date', label: _t('Date'), value: e => e.expense_date || '', dirs: [-1, 1] },
@@ -244,8 +247,8 @@ async function viewAuslagen(v, ME, { api, coreApi }) {
 		],
 		card: (e) => {
 			const menuItems = [
-				canPay ? { label: _t('Bank details'), onclick: () => bankForm(v, ME, { api, coreApi }, e.person_id, false) } : null,
-				canDecide && (e.status === 'approved' || e.status === 'rejected') ? { label: _t('Reopen'), onclick: () => act(e.id, 'reopen') } : null,
+				canPay && e.payment_method === 'personal' ? { label: _t('Bank details'), onclick: () => bankForm(v, ME, { api, coreApi }, e.person_id, false) } : null,
+				canDecide && (e.status === 'approved' || e.status === 'rejected' || (e.status === 'paid' && e.payment_method !== 'personal')) ? { label: _t('Reopen'), onclick: () => act(e.id, 'reopen') } : null,
 				canMutate(e) ? { label: _t('Edit'), onclick: () => expenseForm(v, ME, { api, coreApi }, e, cats) } : null,
 				canMutate(e) ? { label: _t('Delete'), danger: true, onclick: async () => {
 					if (!confirm(_t('Delete this expense?'))) return;
@@ -255,7 +258,7 @@ async function viewAuslagen(v, ME, { api, coreApi }) {
 			].filter(Boolean);
 			const acts = [
 				canDecide && e.status === 'pending' ? h('button', { class: 'lr-btn secondary', onclick: () => expenseForm(v, ME, { api, coreApi }, e, cats) }, _t('Review')) : null,
-				canPay && e.status === 'approved' ? h('button', { class: 'lr-btn secondary', onclick: () => act(e.id, 'pay') }, _t('Pay')) : null,
+				canPay && e.status === 'approved' ? h('button', { class: 'lr-btn secondary', onclick: () => act(e.id, 'pay') }, e.payment_method === 'personal' ? _t('Pay') : _t('Mark as paid')) : null,
 				canDecide && (e.status === 'approved' || e.status === 'paid') ? h('button', { class: 'lr-btn secondary', onclick: async () => {
 					try { await api('/expenses/' + e.id + '/archive', { method: 'POST', json: {} }); toast(_t('Archive PDF created'), false); reload(); }
 					catch (er) { toast(er.message); }
@@ -284,7 +287,7 @@ async function viewAuslagen(v, ME, { api, coreApi }) {
 			actions: [h('button', { class: 'lr-btn secondary', onclick: () => { location.hash = '#/erfassen/auslage'; } }, _t('New entry'))] }),
 		lrFigures([
 			{ label: BADGE_LABELS.pending, value: pending.length, note: formatMoney(sum(pending)), state: pending.length ? 'warn' : 'ok' },
-			{ label: BADGE_LABELS.approved, value: approved.length, note: formatMoney(sum(approved)) },
+			{ label: _t('To be refunded'), value: approved.length, note: formatMoney(sum(approved)) },
 			{ label: BADGE_LABELS.paid, value: paid.length, note: formatMoney(sum(paid)) },
 		]),
 		lv.el);
@@ -438,7 +441,7 @@ async function viewKonten(v, ME, { api }) {
 		accounts.length ? h('div', { class: 'lr-cardsgrid' }, ...accounts.map(a => itemCard({
 			title: a.name,
 			trailing: a.active ? h('span', { class: 'lr-badge ok' }, _t('Active')) : h('span', { class: 'lr-badge missing' }, _t('Inactive')),
-			meta: [a.iban, a.parser_key, a.mail_hint].filter(Boolean).join(' · '),
+			meta: [a.holder, a.iban, a.parser_key, a.mail_hint].filter(Boolean).join(' · '),
 			actions: canWrite ? [menuButton(_t('Actions'), [
 				{ label: _t('Edit'), onclick: () => accountForm(v, ME, { api }, a, parsers) },
 				{ label: _t('Delete'), danger: true, onclick: async () => {
@@ -454,35 +457,38 @@ async function viewKonten(v, ME, { api }) {
 async function viewKontoNeu(v, ME, { api }) {
 	if (!ME.caps['finance.write']) { location.hash = '#/konten'; return; }
 	const parsers = Object.entries(await api('/accounts/parsers').catch(() => ({}))).map(([key, label]) => ({ key, label }));
-	const name = h('input', {}), iban = h('input', {}), hint = h('input', {});
+	const name = h('input', {}), iban = h('input', {}), hint = h('input', {}), holder = h('input', {}), bic = h('input', {}), bank = h('input', {});
 	const parser = h('select', {}, ...parsers.map(p => h('option', { value: p.key }, p.label || p.key)));
 	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Finances'), title: _t('New bank account') }),
 		h('div', { class: 'lr-form lr-formgrid' },
-			field(_t('Name'), name, 3), field(_t('IBAN'), iban, 4),
+			field(_t('Name'), name, 4), field(_t('Account holder'), holder, 4),
+			field(_t('IBAN'), iban, 4, _t('Event emails can show the account holder, IBAN, BIC and bank to families.')), field(_t('BIC (optional)'), bic, 4), field(_t('Name of the bank (optional)'), bank, 4),
 			field(_t('Parser'), parser, 3), field(_t('Mail hint'), hint, 2),
 			formActions(
 				h('button', { class: 'lr-btn', onclick: async () => {
 					if (!name.value.trim()) { toast(_t('Please enter a name')); return; }
-					try { await api('/accounts', { method: 'POST', json: { name: name.value, iban: iban.value, parser_key: parser.value, mail_hint: hint.value } }); toast(_t('Created'), false); location.hash = '#/konten'; }
+					try { await api('/accounts', { method: 'POST', json: { name: name.value, iban: iban.value, holder: holder.value, bic: bic.value, bank: bank.value, parser_key: parser.value, mail_hint: hint.value } }); toast(_t('Created'), false); location.hash = '#/konten'; }
 					catch (e) { toast(e.message); }
 				} }, _t('Create')),
 				h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/konten' }, _t('Cancel')))));
 }
 
 function accountForm(v, ME, { api }, a, parsers) {
-	const name = h('input', { value: a.name }), iban = h('input', { value: a.iban || '' }), hint = h('input', { value: a.mail_hint || '' });
+	const name = h('input', { value: a.name }), iban = h('input', { value: a.iban || '' }), hint = h('input', { value: a.mail_hint || '' }),
+		holder = h('input', { value: a.holder || '' }), bic = h('input', { value: a.bic || '' }), bank = h('input', { value: a.bank || '' });
 	const parser = h('select', {}, ...parsers.map(p => h('option', { value: p.key, selected: a.parser_key === p.key }, p.label || p.key)));
 	const active = h('input', { type: 'checkbox' });
 	active.checked = !!a.active;
 	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Finances'), title: _t('Edit bank account') }),
 		h('div', { class: 'lr-form lr-formgrid' },
-			field(_t('Name'), name, 3), field(_t('IBAN'), iban, 4),
+			field(_t('Name'), name, 4), field(_t('Account holder'), holder, 4),
+			field(_t('IBAN'), iban, 4, _t('Event emails can show the account holder, IBAN, BIC and bank to families.')), field(_t('BIC (optional)'), bic, 4), field(_t('Name of the bank (optional)'), bank, 4),
 			field(_t('Parser'), parser, 3), field(_t('Mail hint'), hint, 2),
 			h('div', { class: 'lr-f col-12' }, checkField(_t('Active'), active)),
 			formActions(
 				h('button', { class: 'lr-btn', onclick: async () => {
 					if (!name.value.trim()) { toast(_t('Please enter a name')); return; }
-					try { await api('/accounts/' + a.id, { method: 'PUT', json: { name: name.value, iban: iban.value || null, parser_key: parser.value, mail_hint: hint.value || null, active: active.checked } }); toast(_t('Saved'), false); viewKonten(v, ME, { api }); }
+					try { await api('/accounts/' + a.id, { method: 'PUT', json: { name: name.value, iban: iban.value, holder: holder.value, bic: bic.value, bank: bank.value, parser_key: parser.value, mail_hint: hint.value || null, active: active.checked } }); toast(_t('Saved'), false); viewKonten(v, ME, { api }); }
 					catch (e) { toast(e.message); }
 				} }, _t('Save')),
 				h('button', { class: 'lr-btn secondary', onclick: () => viewKonten(v, ME, { api }) }, _t('Cancel')))));
@@ -507,22 +513,11 @@ async function erfassenAuslage(v, ME, { api, coreApi }, typeSel) {
 		return;
 	}
 	if (!canWrite) {
-		const file = h('input', { type: 'file', accept: '.pdf,.jpg,.jpeg,.png,.heic' });
-		const desc = h('input', {});
-		const submit = h('button', { class: 'lr-btn', onclick: async () => {
-			if (!file.files[0]) { toast(_t('Please select a receipt photo or PDF')); return; }
-			const fd = new FormData();
-			fd.append('person_id', pid); fd.append('description', desc.value);
-			fd.append('file', file.files[0]);
-			try { await api('/expenses', { method: 'POST', body: fd }); toast(_t('Submitted'), false); location.hash = '#/auslagen'; }
-			catch (e) { toast(e.message); }
-		} }, _t('Submit'));
+		const { uploadForm, bankHint } = window.LeiterrundeReceipts;
+		const [opts, hint] = await Promise.all([api('/books/options').catch(() => ({ events: [] })), bankHint(pid)]);
 		put(v, lrPageHeader({ kicker: _t('Leiterrunde · Finances'), title: _t('New entry'),
 				lede: _t('Upload a photo or PDF of your receipt – the treasury assigns everything else and decides.') }),
-			h('div', { class: 'lr-form lr-formgrid' },
-				field(_t('Receipt (photo or PDF)'), file, 6),
-				field(_t('Note (optional)'), desc, 8, _t('What is it for? Helps the treasury assign it.')),
-				formActions(submit)));
+			hint, uploadForm({ personId: pid, events: opts.events, accounts: opts.accounts, onDone: () => { location.hash = '#/auslagen'; } }));
 		return;
 	}
 	const persons = await coreApi('/persons/options').catch(() => []);
