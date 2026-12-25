@@ -235,7 +235,7 @@ async function ownBankCard(ME, api) {
 	if (!ME.person) return null;
 	const bank = await api('/bank/' + ME.person.id).catch(() => null);
 	if (!bank) return null;
-	return h('div', { class: 'lr-cardsgrid' }, itemCard({
+	return h('div', { class: 'lr-cardsgrid', style: 'margin-bottom:20px' }, itemCard({
 		title: bank.has_details ? _t('Your refunds go to') : _t('The treasury needs your IBAN for refunds.'),
 		meta: bank.has_details ? [bank.iban_masked, bank.holder].filter(Boolean).join(' · ') : null,
 		actions: [h('button', { class: 'lr-btn secondary', onclick: () => { location.hash = '#/auslagen/bankdaten'; } }, bank.has_details ? _t('Change bank details') : _t('Add bank details'))],
